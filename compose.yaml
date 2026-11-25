@@ -1,0 +1,30 @@
+# Standalone development: TV Board plus Drop (built from ../airplanemode-drop).
+#   docker compose up -d --build      ->  TV Board http://localhost:8775 (screen: /screen), Drop http://localhost:8766
+# Standalone there's no admin service: nobody is "home", posts have no names, and Drop is open to
+# everyone (no admin). On the box, TV Board runs from the airplanemode platform repo at /tv/.
+
+name: tv-dev
+
+services:
+  tv:
+    build: .
+    environment:
+      DROP_URL: http://drop:8000
+      DROP_PATH: http://localhost:${DROP_PORT:-8766}/
+    volumes:
+      - tv-data:/data            # notes and reservations (board.json)
+    ports:
+      - "${PORT:-8775}:8000"
+    mem_limit: 64m
+
+  drop:
+    build: ../airplanemode-drop
+    volumes:
+      - drop-data:/data
+    ports:
+      - "${DROP_PORT:-8766}:8000"
+    mem_limit: 128m
+
+volumes:
+  tv-data:
+  drop-data:

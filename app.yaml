@@ -1,0 +1,17 @@
+# AirplaneMode app manifest. See the platform repo: docs/app-contract.md
+id: tv
+name: TV Board
+description: A screen for the room. Who's home, notes and reservations posted from phones, and a slideshow of the photos in Drop's TV folder.
+image: ghcr.io/jessewolcott/airplanemode-tv
+port: 8000
+path: /tv/
+memory: 64m           # photos stream from Drop straight to the screen
+volume: /data         # notes and reservations (board.json): keep it on a named volume
+needs:
+  llm: none
+  apps: [drop]        # the slideshow is the photos in Drop's TV folder
+env:
+  DROP_URL: Drop's API inside the stack (default http://drop:8000).
+  DROP_PATH: Where the screen loads photos from (default ../drop/).
+  TV_FOLDER: The top-level Drop folder for the slideshow (default TV).
+  ADMIN_URL: The platform's admin service (http://admin:8000) for who's home (GET /api/home), who's who names (GET /api/me) and the admin (who can remove any post and create the folder).

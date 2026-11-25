@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>TV Board · AirplaneMode</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='4' fill='%23f08fb4'/%3E%3Crect x='3' y='4' width='10' height='7' rx='1' stroke='%232a0f1c' stroke-width='1.5' fill='none'/%3E%3Cpath d='M6 13h4' stroke='%232a0f1c' stroke-width='1.5'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #0d0f12; --panel: #14171c; --panel2: #1a1e24; --line: #252a32; --line2: #333a44;
+    --ink: #e4dfd3; --dim: #8f8c84; --accent: #f08fb4; --amber: #f2b34b; --good: #7bc47f; --bad: #e07a6a;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 var(--sans); }
+  main { max-width: 760px; margin: 0 auto; padding: max(22px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 60px max(16px, env(safe-area-inset-left)); }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
+  h1 { font-size: 1.35rem; margin: 0; } h1 span { color: var(--accent); }
+  /* AirplaneMode home button (app contract item 10): top right of every screen */
+  a.am-home { flex: none; display: inline-grid; place-items: center; width: 44px; height: 44px; border-radius: 10px;
+              color: var(--dim); background: var(--panel); border: 1px solid var(--line); text-decoration: none; transition: color .15s, border-color .15s; }
+  a.am-home:hover { color: var(--ink); border-color: var(--dim); }
+  a.am-home:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; color: var(--ink); }
+  @media (prefers-reduced-motion: reduce) { a.am-home { transition: none; } }
+  .lead { color: var(--dim); margin: -8px 0 18px; font-size: .92rem; }
+  .lead a, .note a, p a, .as a { color: var(--accent); }
+  h2 { font-size: 1rem; margin: 26px 0 10px; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  h2 small { font: .75rem var(--mono); color: var(--dim); font-weight: 400; }
+  .box { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
+  .forms { display: grid; gap: 12px; grid-template-columns: 1fr; }
+  @media (min-width: 640px) { .forms { grid-template-columns: 1fr 1fr; } }
+  .box h3 { margin: 0 0 10px; font-size: .95rem; }
+  label { display: block; font-size: .78rem; color: var(--dim); margin: 8px 0 4px; }
+  textarea, input, select { width: 100%; font: .95rem var(--sans); color: var(--ink); background: var(--bg);
+    border: 1px solid var(--line2); border-radius: 7px; padding: 9px 11px; }
+  textarea { min-height: 84px; resize: vertical; }
+  textarea:focus, input:focus, select:focus { outline: none; border-color: var(--accent); }
+  input[type="datetime-local"] { color-scheme: dark; }
+  .row { display: flex; gap: 8px; align-items: center; justify-content: space-between; margin-top: 10px; flex-wrap: wrap; }
+  .btn { font: 600 .9rem var(--sans); padding: 9px 14px; border-radius: 7px; border: 1px solid var(--line2); background: var(--panel2); color: var(--ink); cursor: pointer; text-decoration: none; display: inline-block; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #2a0f1c; }
+  .btn:disabled { opacity: .5; cursor: default; }
+  .as { font-size: .82rem; color: var(--dim); }
+  .msg { font-size: .82rem; color: var(--bad); min-height: 1.2em; }
+  .list { display: grid; gap: 8px; }
+  .item { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 11px 13px; display: flex; gap: 12px; align-items: flex-start; }
+  .item .body { flex: 1; min-width: 0; }
+  .item .text { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .item .meta { font: .74rem var(--mono); color: var(--dim); margin-top: 3px; }
+  .item .when { font-weight: 700; color: var(--accent); }
+  .item button { font: .74rem var(--mono); color: var(--dim); background: none; border: 1px solid var(--line); border-radius: 6px; padding: 5px 9px; cursor: pointer; white-space: nowrap; }
+  .item button:hover { color: var(--bad); border-color: var(--bad); }
+  .empty { color: var(--dim); font-size: .88rem; padding: 6px 2px; }
+  .people { display: flex; flex-wrap: wrap; gap: 8px; }
+  .person { background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px 4px 8px; font-size: .9rem; }
+  .screen { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-top: 8px; }
+  .note { font-size: .82rem; color: var(--dim); }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>TV <span>Board</span></h1>
+    <a class="am-home" href="../" aria-label="AirplaneMode home" title="AirplaneMode home">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none"
+           stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5"/>
+      </svg>
+    </a>
+  </header>
+  <p class="lead">Leave a note or a reservation for everyone in the room. It shows on the TV, with who's home and the photos from Drop's TV folder.</p>
+
+  <div class="box screen">
+    <span class="note">Put the board on a TV, a laptop or a tablet: open <b id="screenUrl">this page's /screen</b> in its browser.</span>
+    <a class="btn primary" href="screen">Open the TV screen</a>
+  </div>
+
+  <div class="forms" style="margin-top:14px">
+    <form class="box" id="noteForm">
+      <h3>Leave a note</h3>
+      <textarea id="noteText" maxlength="280" placeholder="Gone to the beach, back by 5 · Spare key's under the plant"></textarea>
+      <label for="noteHours">Keep it up for</label>
+      <select id="noteHours"></select>
+      <div class="row"><span class="as" id="asNote"></span><button class="btn primary" id="noteBtn">Post note</button></div>
+      <div class="msg" id="noteMsg" role="alert"></div>
+    </form>
+    <form class="box" id="resForm">
+      <h3>Add a reservation</h3>
+      <label for="resTitle">What</label>
+      <input id="resTitle" maxlength="80" placeholder="Dinner at Luigi's · Ferry to the island" required>
+      <label for="resAt">When</label>
+      <input id="resAt" type="datetime-local" required>
+      <label for="resPlace">Where (optional)</label>
+      <input id="resPlace" maxlength="80" placeholder="Via Roma 12 · Pier 3">
+      <div class="row"><span class="as" id="asRes"></span><button class="btn primary" id="resBtn">Add</button></div>
+      <div class="msg" id="resMsg" role="alert"></div>
+    </form>
+  </div>
+
+  <h2>Coming up <small id="resCount"></small></h2>
+  <div class="list" id="resList"><p class="empty">Loading…</p></div>
+
+  <h2>Notes <small id="noteCount"></small></h2>
+  <div class="list" id="noteList"></div>
+
+  <h2>Who's home</h2>
+  <div class="people" id="home"></div>
+  <p class="note" id="homeNote"></p>
+
+  <h2>Photos</h2>
+  <div class="box" id="photos"><span class="note">Loading…</span></div>
+</main>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+// "Your own" posts are tied to this browser too (for people without a who's who name).
+let owner = "";
+try { owner = localStorage.getItem("tv.owner") || ""; } catch {}
+if (!/^[A-Za-z0-9_-]{16,64}$/.test(owner)) {
+  owner = [...crypto.getRandomValues(new Uint8Array(18))].map(b => "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"[b & 63]).join("");
+  try { localStorage.setItem("tv.owner", owner); } catch {}
+}
+const H = { "X-TV": "1", "X-TV-Owner": owner };
+const JH = { ...H, "Content-Type": "application/json" };
+let board = null;
+
+const hhmm = d => d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+function whenText(ts) {
+  const d = new Date(ts * 1000), now = new Date(), day = 864e5;
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const t = d.getTime();
+  if (t >= start && t < start + day) return `today ${hhmm(d)}`;
+  if (t >= start + day && t < start + 2 * day) return `tomorrow ${hhmm(d)}`;
+  return `${d.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" })} ${hhmm(d)}`;
+}
+function countdown(ts) {
+  const s = ts - Date.now() / 1000;
+  if (s <= 0) return s > -3600 ? "now" : "";
+  const m = Math.round(s / 60);
+  if (m < 60) return `in ${m} min`;
+  if (m < 10 * 60) return `in ${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}`;
+  if (m < 48 * 60) return `in ${Math.round(m / 60)} h`;
+  return `in ${Math.round(m / 1440)} days`;
+}
+const ago = ts => { const m = Math.round((Date.now() / 1000 - ts) / 60); return m < 1 ? "just now" : m < 60 ? `${m} min ago` : `${Math.round(m / 60)} h ago`; };
+const by = it => it.by ? `${esc(it.by.avatar)} ${esc(it.by.name)}` : "someone";
+const canRemove = it => it.mine || board.admin;
+
+function render() {
+  const me = board.me;
+  const as = me ? `as ${esc(me.avatar)} ${esc(me.name)}` : `without a name · <a href="../">pick one</a>`;
+  $("#asNote").innerHTML = $("#asRes").innerHTML = as;
+  if (!$("#noteHours").options.length)
+    $("#noteHours").innerHTML = board.note_hours.map(h => `<option value="${h}"${h === 24 ? " selected" : ""}>${h < 24 ? `${h} hour${h > 1 ? "s" : ""}` : h === 24 ? "a day" : `${h / 24} days`}</option>`).join("");
+  $("#resCount").textContent = board.reservations.length ? `${board.reservations.length}` : "";
+  $("#resList").innerHTML = board.reservations.map(r => `<div class="item"><div class="body">
+      <div><span class="when">${esc(whenText(r.at))}</span> · ${esc(r.title)}</div>
+      <div class="meta">${r.place ? esc(r.place) + " · " : ""}${esc(countdown(r.at))} · by ${by(r)}</div></div>
+      ${canRemove(r) ? `<button type="button" data-del="reservations/${esc(r.id)}">remove</button>` : ""}</div>`).join("")
+    || `<p class="empty">No reservations yet.</p>`;
+  $("#noteCount").textContent = board.notes.length ? `${board.notes.length}` : "";
+  $("#noteList").innerHTML = board.notes.map(n => `<div class="item"><div class="body">
+      <div class="text">${esc(n.text)}</div>
+      <div class="meta">${by(n)} · ${ago(n.created)} · until ${esc(whenText(n.expires))}</div></div>
+      ${canRemove(n) ? `<button type="button" data-del="notes/${esc(n.id)}">remove</button>` : ""}</div>`).join("")
+    || `<p class="empty">No notes. Leave one above.</p>`;
+  const h = board.home;
+  $("#home").innerHTML = h.people.map(p => `<span class="person">${esc(p.avatar)} ${esc(p.name)}</span>`).join("");
+  $("#homeNote").innerHTML = !h.tracking ? "The box can't tell who's here right now."
+    : h.people.length ? `Everyone here with a name on this box. Don't want to be listed? Untick it in <a href="../">your name</a>.`
+    : `Nobody with a name is here. Pick one on the <a href="../">AirplaneMode page</a> to show up.`;
+  const p = board.photos;
+  $("#photos").innerHTML = !p.available ? `<span class="note">Can't reach Drop right now.</span>`
+    : !p.folder ? `<span class="note">The TV shows a slideshow of the photos in a Drop folder called <b>${esc(board.folder_name)}</b>, which doesn't exist yet.</span>
+        <div class="row"><span class="msg" id="setupMsg"></span><button class="btn" type="button" id="setup">Create the ${esc(board.folder_name)} folder</button></div>`
+    : `<span class="note">${p.items.length ? `<b>${p.items.length}</b> photo${p.items.length === 1 ? "" : "s"}` : "No photos yet"} in Drop's <b>${esc(p.folder.name)}</b> folder.
+        ${board.admin ? "Add JPEG, PNG or WebP photos there (iPhone HEIC photos don't show in a browser)." : "The admin puts photos there."}</span>
+        <div class="row"><a class="btn" href="${esc(board.drop_path)}#f=${esc(p.folder.id)}">Open in Drop</a></div>`;
+  $("#setup")?.addEventListener("click", async e => {
+    e.target.disabled = true;
+    const r = await fetch("api/setup", { method: "POST", headers: H });
+    if (r.ok) refresh(true);
+    else { $("#setupMsg").textContent = r.status === 403 ? "Only the admin can create it. Sign in to the admin panel first." : "Couldn't create it. Is Drop running?"; e.target.disabled = false; }
+  });
+}
+
+let version = -1;
+async function refresh(force) {
+  try {
+    const r = await fetch("api/board", { headers: H, cache: "no-store" });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.detail || r.statusText);
+    const changed = force || !board || d.version !== version || JSON.stringify([d.home, d.photos, d.me, d.admin]) !== JSON.stringify([board.home, board.photos, board.me, board.admin]);
+    board = d; version = d.version;
+    if (changed) render();
+  } catch { /* box restarting: next time */ }
+}
+
+async function post(path, body, btn, msg) {
+  btn.disabled = true; $(msg).textContent = "";
+  try {
+    const r = await fetch(path, { method: "POST", headers: JH, body: JSON.stringify(body) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.detail || "Couldn't post it. Try again.");
+    await refresh(true);
+    return true;
+  } catch (err) { $(msg).textContent = err.message; return false; }
+  finally { btn.disabled = false; }
+}
+$("#noteForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  if (await post("api/notes", { text: $("#noteText").value, hours: +$("#noteHours").value }, $("#noteBtn"), "#noteMsg")) $("#noteText").value = "";
+});
+$("#resForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const at = new Date($("#resAt").value).getTime() / 1000;
+  if (!at) { $("#resMsg").textContent = "Pick a date and time."; return; }
+  if (await post("api/reservations", { title: $("#resTitle").value, at, place: $("#resPlace").value }, $("#resBtn"), "#resMsg"))
+    ["#resTitle", "#resAt", "#resPlace"].forEach(s => $(s).value = "");
+});
+document.addEventListener("click", async e => {
+  const b = e.target.closest("[data-del]"); if (!b) return;
+  b.disabled = true;
+  const r = await fetch("api/" + b.dataset.del, { method: "DELETE", headers: H });
+  if (!r.ok) alert((await r.json().catch(() => ({}))).detail || "Couldn't remove it.");
+  refresh(true);
+});
+$("#screenUrl").textContent = new URL("screen", location.href).href.replace(/^https?:\/\//, "");
+refresh(true);
+setInterval(refresh, 10000);
+setInterval(() => board && render(), 60000);   // countdowns
+</script>
+</body>
+</html>

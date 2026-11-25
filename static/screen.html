@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>TV · AirplaneMode</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='4' fill='%23f08fb4'/%3E%3Crect x='3' y='4' width='10' height='7' rx='1' stroke='%232a0f1c' stroke-width='1.5' fill='none'/%3E%3Cpath d='M6 13h4' stroke='%232a0f1c' stroke-width='1.5'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #0b0c10; --panel: #15171f; --line: #262a35; --ink: #ece6da; --dim: #9a958b;
+    --accent: #f08fb4; --amber: #f2b34b; --note: #f4e7b6; --note-ink: #2a2412;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    /* sizes scale with the screen: a 1080p TV, a laptop, a tablet on its side */
+    --u: min(1vw, 1.78vh);
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { height: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: calc(var(--u) * 1.9) / 1.35 var(--sans); overflow: hidden; }
+  body.idle, body.idle * { cursor: none !important; }
+
+  /* AirplaneMode home button (app contract item 10) and the full-screen button: small, top right */
+  .corner { position: fixed; top: max(14px, env(safe-area-inset-top)); right: max(14px, env(safe-area-inset-right)); z-index: 5;
+            display: flex; gap: 8px; transition: opacity .4s; }
+  body.idle .corner { opacity: 0; }
+  .corner a, .corner button { display: inline-grid; place-items: center; width: 44px; height: 44px; border-radius: 10px; cursor: pointer;
+            color: var(--dim); background: rgba(21, 23, 31, .8); border: 1px solid var(--line); text-decoration: none; }
+  .corner a:hover, .corner button:hover { color: var(--ink); }
+  .corner a:focus-visible, .corner button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; color: var(--ink); }
+
+  /* ---- the board ---- */
+  #board { position: fixed; inset: 0; padding: calc(var(--u) * 4) calc(var(--u) * 5); display: grid; gap: calc(var(--u) * 3) calc(var(--u) * 4);
+           grid-template: "clock clock" auto "res notes" 1fr "home home" auto / 1fr 1fr; transition: opacity 1.2s, transform 2s; }
+  .clock { grid-area: clock; display: flex; align-items: baseline; gap: calc(var(--u) * 3); }
+  .clock b { font-size: calc(var(--u) * 9); font-weight: 650; letter-spacing: -.02em; font-variant-numeric: tabular-nums; line-height: 1; }
+  .clock span { font-size: calc(var(--u) * 2.6); color: var(--dim); }
+  h2 { margin: 0 0 calc(var(--u) * 1.4); font-size: calc(var(--u) * 1.6); text-transform: uppercase; letter-spacing: .14em; color: var(--accent); font-weight: 600; }
+  .res { grid-area: res; min-height: 0; overflow: hidden; }
+  .notes { grid-area: notes; min-height: 0; overflow: hidden; }
+  .r { display: grid; grid-template-columns: auto 1fr; gap: 0 calc(var(--u) * 2); padding: calc(var(--u) * 1.3) 0; border-top: 1px solid var(--line); }
+  .r:first-of-type { border-top: 0; }
+  .r .t { font-size: calc(var(--u) * 3.2); font-weight: 650; font-variant-numeric: tabular-nums; grid-row: span 2; min-width: 6.2ch; }
+  .r .what { font-size: calc(var(--u) * 2.4); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .r .sub { color: var(--dim); font-size: calc(var(--u) * 1.7); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .r .sub .cd { color: var(--amber); font-weight: 600; }
+  .r.soon .t, .r.soon .what { color: var(--amber); }
+  .n { background: var(--note); color: var(--note-ink); border-radius: calc(var(--u) * .6); padding: calc(var(--u) * 1.4) calc(var(--u) * 1.8);
+       margin-bottom: calc(var(--u) * 1.6); box-shadow: 0 calc(var(--u) * .4) calc(var(--u) * 1.6) rgba(0,0,0,.35); }
+  .n:nth-child(odd) { transform: rotate(-.6deg); } .n:nth-child(even) { transform: rotate(.5deg); }
+  .n .text { font-size: calc(var(--u) * 2.2); white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+  .n .by { font-size: calc(var(--u) * 1.5); opacity: .7; margin-top: calc(var(--u) * .5); }
+  .empty { color: var(--dim); font-size: calc(var(--u) * 2); }
+  .home { grid-area: home; display: flex; align-items: center; gap: calc(var(--u) * 1.6); flex-wrap: wrap; min-height: calc(var(--u) * 5); }
+  .home h2 { margin: 0 calc(var(--u) * 1) 0 0; }
+  .p { display: inline-flex; align-items: center; gap: calc(var(--u) * .8); background: var(--panel); border: 1px solid var(--line);
+       border-radius: 999px; padding: calc(var(--u) * .5) calc(var(--u) * 1.8) calc(var(--u) * .5) calc(var(--u) * 1); font-size: calc(var(--u) * 2.1); }
+  .p i { font-style: normal; font-size: calc(var(--u) * 2.8); line-height: 1; }
+
+  /* ---- the slideshow ---- */
+  #show { position: fixed; inset: 0; background: #000; opacity: 0; transition: opacity 1.5s; pointer-events: none; }
+  body.showing #show { opacity: 1; }
+  body.showing #board { opacity: 0; }
+  #show img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0; transition: opacity 1.6s; transform: scale(1); }
+  #show img.on { opacity: 1; animation: drift 14s linear forwards; }
+  #show img.cover { object-fit: cover; }
+  @keyframes drift { from { transform: scale(1.0) translate(0, 0); } to { transform: scale(1.07) translate(-1%, -1%); } }
+  .over { position: absolute; left: 0; right: 0; bottom: 0; padding: calc(var(--u) * 8) calc(var(--u) * 5) calc(var(--u) * 3.5);
+          display: flex; justify-content: space-between; align-items: flex-end; gap: calc(var(--u) * 4);
+          background: linear-gradient(transparent, rgba(0,0,0,.72)); text-shadow: 0 1px 8px rgba(0,0,0,.6); }
+  .over .oc b { display: block; font-size: calc(var(--u) * 5.5); font-weight: 650; line-height: 1; font-variant-numeric: tabular-nums; }
+  .over .oc span { font-size: calc(var(--u) * 2); opacity: .85; }
+  .over .on { max-width: 42%; text-align: right; font-size: calc(var(--u) * 2); }
+  .over .on small { display: block; opacity: .75; font-size: calc(var(--u) * 1.5); }
+  @media (prefers-reduced-motion: reduce) { #show img.on { animation: none; } #board { transition: opacity 1.2s; } }
+</style>
+</head>
+<body>
+<div class="corner">
+  <button type="button" id="full" aria-label="Full screen" title="Full screen">
+    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+  </button>
+  <a class="am-home" href="../" aria-label="AirplaneMode home" title="AirplaneMode home">
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none"
+         stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5"/>
+    </svg>
+  </a>
+</div>
+
+<section id="board">
+  <div class="clock"><b id="time">--:--</b><span id="date"></span></div>
+  <div class="res"><h2>Coming up</h2><div id="res"></div></div>
+  <div class="notes"><h2>Notes</h2><div id="notes"></div></div>
+  <div class="home" id="homeRow"><h2>Home</h2><span id="home"></span></div>
+</section>
+
+<section id="show" aria-hidden="true">
+  <img alt=""><img alt="">
+  <div class="over"><div class="oc"><b id="sTime"></b><span id="sNext"></span></div><div class="on" id="sNote"></div></div>
+</section>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const BOARD_S = 45, SLIDE_S = 12, MAX_SLIDES = 8;   // board for 45 s, then up to 8 photos, then the board again
+let board = null, version = -1, mode = "board", until = 0, slideAt = 0, order = [], pos = 0, layer = 0;
+
+const hhmm = d => d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+function day(ts) {
+  const d = new Date(ts * 1000), now = new Date(), start = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  if (d >= start && d < start + 864e5) return "";
+  if (d >= start + 864e5 && d < start + 2 * 864e5) return "Tomorrow";
+  return d.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" });
+}
+function countdown(ts) {
+  const s = ts - Date.now() / 1000;
+  if (s <= 0) return "now";
+  const m = Math.round(s / 60);
+  if (m < 60) return `in ${m} min`;
+  if (m < 10 * 60) return `in ${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}`;
+  if (m < 48 * 60) return `in ${Math.round(m / 60)} h`;
+  return `in ${Math.round(m / 1440)} days`;
+}
+const by = it => it.by ? `${esc(it.by.avatar)} ${esc(it.by.name)}` : "";
+
+function renderBoard() {
+  if (!board) return;
+  $("#res").innerHTML = board.reservations.slice(0, 5).map(r => {
+    const soon = r.at - Date.now() / 1000 < 3600;
+    const d = day(r.at);
+    return `<div class="r${soon ? " soon" : ""}"><span class="t">${esc(hhmm(new Date(r.at * 1000)))}</span>
+      <span class="what">${esc(r.title)}</span>
+      <span class="sub">${d ? esc(d) + " · " : ""}<span class="cd">${esc(countdown(r.at))}</span>${r.place ? " · " + esc(r.place) : ""}</span></div>`;
+  }).join("") || `<p class="empty">Nothing booked. Add reservations from a phone: <b>${esc(location.host)}/tv/</b></p>`;
+  $("#notes").innerHTML = board.notes.slice(0, 4).map(n => `<div class="n"><div class="text">${esc(n.text)}</div>${n.by ? `<div class="by">— ${by(n)}</div>` : ""}</div>`).join("")
+    || `<p class="empty">No notes. Leave one from a phone.</p>`;
+  const h = board.home;
+  $("#homeRow").hidden = !h.tracking;
+  $("#home").innerHTML = h.people.map(p => `<span class="p"><i>${esc(p.avatar)}</i>${esc(p.name)}</span>`).join(" ")
+    || `<span class="empty">Nobody with a name right now</span>`;
+}
+function tick() {
+  const now = new Date();
+  $("#time").textContent = $("#sTime").textContent = hhmm(now);
+  $("#date").textContent = now.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" });
+  if (board) {
+    const next = board.reservations.find(r => r.at > Date.now() / 1000 - 3600);
+    $("#sNext").textContent = next ? `${next.title} · ${hhmm(new Date(next.at * 1000))} · ${countdown(next.at)}` : "";
+    const n = board.notes[0];
+    $("#sNote").innerHTML = n ? `${esc(n.text.length > 120 ? n.text.slice(0, 117) + "…" : n.text)}${n.by ? `<small>— ${by(n)}</small>` : ""}` : "";
+  }
+  // board <-> slideshow
+  const t = Date.now() / 1000, photos = board?.photos.items || [];
+  if (mode === "board" && t >= until && photos.length) startShow(photos);
+  else if (mode === "show" && t >= until) showBoard(BOARD_S);
+  else if (mode === "show" && t >= slideAt) nextSlide();
+}
+function showBoard(seconds) {
+  mode = "board"; until = Date.now() / 1000 + seconds;
+  document.body.classList.remove("showing");
+  renderBoard();
+}
+function startShow(photos) {
+  const ids = photos.map(p => p.id);
+  if (!order.length || order.some(id => !ids.includes(id)) || pos >= order.length) {   // reshuffle when the folder changed or we ran out
+    order = ids.slice().sort(() => Math.random() - .5); pos = 0;
+  }
+  mode = "show"; until = Date.now() / 1000 + SLIDE_S * Math.min(MAX_SLIDES, photos.length);
+  slideAt = 0;
+  nextSlide();
+}
+function nextSlide() {
+  slideAt = Date.now() / 1000 + SLIDE_S;
+  if (pos >= order.length) pos = 0;
+  const id = order[pos++], imgs = document.querySelectorAll("#show img"), img = imgs[layer ^ 1], old = imgs[layer];
+  img.onload = () => {
+    img.classList.toggle("cover", Math.abs(img.naturalWidth / img.naturalHeight - innerWidth / innerHeight) < .35);  // fill when the shape is close
+    img.classList.remove("on"); void img.offsetWidth; img.classList.add("on");
+    old.classList.remove("on");
+    layer ^= 1;
+    document.body.classList.add("showing");
+  };
+  img.onerror = () => { slideAt = 0; };          // broken or unsupported: try the next one on the next tick
+  img.src = board.drop_path + "api/files/" + id;
+}
+
+async function refresh() {
+  try {
+    const d = await (await fetch("api/board", { cache: "no-store" })).json();
+    const posted = board && d.version > version && (d.notes.length + d.reservations.length) >= 1 &&
+      JSON.stringify([d.notes.map(n => n.id), d.reservations.map(r => r.id)]) !== JSON.stringify([board.notes.map(n => n.id), board.reservations.map(r => r.id)]);
+    board = d; version = d.version;
+    if (posted) showBoard(BOARD_S * 2);   // something new: show it
+    else if (mode === "board") renderBoard();
+  } catch { /* box restarting: next time */ }
+}
+
+// burn-in: nudge the board a few pixels every minute
+setInterval(() => { $("#board").style.transform = `translate(${Math.round(Math.random() * 12 - 6)}px, ${Math.round(Math.random() * 12 - 6)}px)`; }, 60000);
+// hide the pointer and the corner buttons when nothing moves; a click or a key brings the board back
+let idleT;
+function wake() { document.body.classList.remove("idle"); clearTimeout(idleT); idleT = setTimeout(() => document.body.classList.add("idle"), 3000); }
+["mousemove", "touchstart", "keydown"].forEach(e => addEventListener(e, wake, { passive: true }));
+addEventListener("click", e => { if (!e.target.closest(".corner") && mode === "show") showBoard(BOARD_S); });
+$("#full").addEventListener("click", () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.().catch(() => {}));
+// keep the screen on where the browser allows it (Chromium; harmless elsewhere)
+async function keepAwake() { try { await navigator.wakeLock?.request("screen"); } catch {} }
+document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && keepAwake());
+
+wake(); keepAwake();
+showBoard(BOARD_S);
+refresh();
+setInterval(refresh, 10000);
+setInterval(tick, 1000);
+tick();
+</script>
+</body>
+</html>

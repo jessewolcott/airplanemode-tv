@@ -103,6 +103,9 @@
 <script>
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+// The address phones should type. The box's HDMI kiosk reaches this page as "proxy", which
+// phones can't, so it passes the real one (?addr=192.168.2.1:8080; platform decision 0031).
+const ADDR = (a => /^[A-Za-z0-9.:-]{1,64}$/.test(a) ? a : location.host)(new URLSearchParams(location.search).get("addr") || "");
 const BOARD_S = 45, SLIDE_S = 12, MAX_SLIDES = 8;   // board for 45 s, then up to 8 photos, then the board again
 let board = null, version = -1, mode = "board", until = 0, slideAt = 0, order = [], pos = 0, layer = 0;
 
@@ -132,7 +135,7 @@ function renderBoard() {
     return `<div class="r${soon ? " soon" : ""}"><span class="t">${esc(hhmm(new Date(r.at * 1000)))}</span>
       <span class="what">${esc(r.title)}</span>
       <span class="sub">${d ? esc(d) + " · " : ""}<span class="cd">${esc(countdown(r.at))}</span>${r.place ? " · " + esc(r.place) : ""}</span></div>`;
-  }).join("") || `<p class="empty">Nothing booked. Add reservations from a phone: <b>${esc(location.host)}/tv/</b></p>`;
+  }).join("") || `<p class="empty">Nothing booked. Add reservations from a phone: <b>${esc(ADDR)}/tv/</b></p>`;
   $("#notes").innerHTML = board.notes.slice(0, 4).map(n => `<div class="n"><div class="text">${esc(n.text)}</div>${n.by ? `<div class="by">— ${by(n)}</div>` : ""}</div>`).join("")
     || `<p class="empty">No notes. Leave one from a phone.</p>`;
   const h = board.home;

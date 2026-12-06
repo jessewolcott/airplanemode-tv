@@ -24,6 +24,15 @@ so they're skipped.
 Nothing leaves the box, and it doesn't need the model. Notes and reservations live in a small
 `board.json` on the app's volume.
 
+<p align="center">
+  <img src="docs/screenshots/screen.png" width="700" alt="The TV screen: the clock, coming up, notes and who's home">
+</p>
+<p align="center">
+  <img src="docs/screenshots/phone.png" width="230" alt="The phone page: leave a note or a reservation">
+</p>
+
+<sub>Screenshots from the laptop dev stack; not yet tried on a real TV or the R6S's HDMI port.</sub>
+
 ## Running it
 
 On the box it runs from the platform repo (`compose.yaml`, service `tv`, at `/tv/`).

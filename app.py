@@ -6,7 +6,8 @@ Pages (relative to the app's root; the platform serves it at /tv/):
   /screen    the TV screen: the board, then a slideshow while nothing changes
 
 API:
-  GET    api/board                       notes, reservations, who's home, the TV folder's photos
+  GET    api/board                       notes, reservations, who's home, the TV folder's photos,
+                                         and Trip kit's plans for around today
   POST   api/notes        {text, hours}  leave a note (gone after `hours`)
   DELETE api/notes/{id}                  remove one (your own; the admin: any)
   POST   api/reservations {title, at, place}   at = Unix seconds; gone an hour after it starts
@@ -18,7 +19,12 @@ Changes need the header "X-TV: 1" (no cross-site posts). Anyone on the hotspot m
 fridge whiteboard; posts carry the poster's who's who name. "Your own" = the same who's who
 person, or the same browser (a random X-TV-Owner token the page keeps). The admin (signed in to
 the admin panel) can remove anything. Platform decision 0027.
+
+Today's plans (platform decision 0036): with TRIP_URL set, the board carries Trip kit's own
+events and saved outside calendars for around today; the screen keeps today's and tomorrow's
+in the box's time zone. Trip kit down or not installed = no plans, never an error.
 """
+import datetime as dt
 import json
 import logging
 import os
@@ -44,6 +50,7 @@ DROP_URL = os.getenv("DROP_URL", "http://drop:8000").rstrip("/")
 DROP_PATH = os.getenv("DROP_PATH", "../drop/")
 FOLDER = os.getenv("TV_FOLDER", "TV")
 ADMIN_URL = os.getenv("ADMIN_URL", "").rstrip("/")
+TRIP_URL = os.getenv("TRIP_URL", "").rstrip("/")      # Trip kit (http://trip:8000); empty = no plans
 
 MAX_NOTE = 280               # characters
 MAX_TITLE = 80
@@ -60,6 +67,13 @@ OWNER_RE = re.compile(r"^[A-Za-z0-9_-]{16,64}$")
 WHO_RE = re.compile(r"^[A-Za-z0-9_-]{20,64}$")
 IMAGE_RE = re.compile(r"^image/(jpeg|png|webp|gif|avif)$")   # what browsers show; HEIC isn't
 CACHE_S = 10
+TRIP_CACHE_S = 60            # Trip kit is asked at most once a minute (failures too)
+MAX_PLANS = 40
+PLANS_BEFORE, PLANS_AFTER = 14 * 3600, 62 * 3600   # "today or tomorrow" somewhere on Earth
+PLANS_DAYS = 2               # dated plans (all day, floating): within this many days of the UTC date
+DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+HHMM_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
+COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 
 # ---------------- the board (one small JSON file) ----------------
@@ -161,7 +175,12 @@ def _drop(method, path, body=None, cookie=None):
         raise
 
 
-ask_me, ask_home, check_admin_token, drop_call = _ask_me, _ask_home, _ask_admin, _drop   # tests replace these
+def _ask_trip():
+    """Trip kit's GET api/trip, asked without cookies: the same answer anyone on the hotspot gets."""
+    return _get_json(f"{TRIP_URL}/api/trip", timeout=3)
+
+
+ask_me, ask_home, check_admin_token, drop_call, ask_trip = _ask_me, _ask_home, _ask_admin, _drop, _ask_trip   # tests replace these
 _cache = {}
 
 
@@ -234,6 +253,89 @@ async def photos():
             "items": photos_in(items, folder["id"]) if folder else []}
 
 
+# ---------------- today's plans from Trip kit ----------------
+def _day(v):
+    try:
+        return dt.date.fromisoformat(v) if isinstance(v, str) and DATE_RE.match(v) else None
+    except ValueError:
+        return None
+
+
+def _epoch(v):
+    return int(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and 0 < v < 1e11 else None
+
+
+def plan_of(e, now):
+    """One Trip kit event (own or outside) -> the small shape the screen shows, or None if it
+    can't be today or tomorrow anywhere (or isn't an event we understand)."""
+    if not isinstance(e, dict):
+        return None
+    title = clean(e.get("title") or "", MAX_TITLE)
+    if not title:
+        return None
+    src = e.get("source")
+    out = {"title": title, "place": clean(e.get("place") or "", MAX_PLACE), "all_day": False, "date": None,
+           "end_date": None, "start": None, "end": None, "floating_time": None,
+           "source": {"name": clean(src.get("name") or "", 40),
+                      "color": src["color"] if COLOR_RE.match(str(src.get("color", ""))) else None}
+           if isinstance(src, dict) else None}
+    today = dt.datetime.fromtimestamp(now, dt.timezone.utc).date()
+    lo, hi = today - dt.timedelta(days=PLANS_DAYS), today + dt.timedelta(days=PLANS_DAYS)
+    start = _epoch(e.get("start"))
+    if e.get("all_day"):                         # Trip kit's end_date is the last day (inclusive)
+        first = _day(e.get("date"))
+        if not first:
+            return None
+        last = max(first, _day(e.get("end_date")) or first)
+        if first > hi or last < lo:
+            return None
+        out.update(all_day=True, date=first.isoformat(), end_date=last.isoformat())
+    elif start is not None:                      # a moment: Unix seconds
+        end = _epoch(e.get("end"))
+        end = end if end and end > start else None
+        if start > now + PLANS_AFTER or (end or start) < now - PLANS_BEFORE:
+            return None
+        out.update(start=start, end=end)
+    else:                                        # floating: the same clock time in any zone
+        d, t = _day(e.get("date")), e.get("time")
+        if not d or not isinstance(t, str) or not HHMM_RE.match(t) or not lo <= d <= hi:
+            return None
+        out.update(date=d.isoformat(), floating_time=t)
+    return out
+
+
+def _plan_key(p):
+    if p["start"] is not None:
+        return p["start"]
+    secs = int(dt.datetime.combine(dt.date.fromisoformat(p["date"]), dt.time(), dt.timezone.utc).timestamp())
+    if p["floating_time"]:
+        h, m = p["floating_time"].split(":")
+        secs += int(h) * 3600 + int(m) * 60
+    return secs
+
+
+def _trip_or_none():
+    try:
+        return ask_trip()
+    except Exception as e:
+        log.info("can't reach Trip kit: %s", e)
+        return None
+
+
+async def plans(now=None):
+    """Trip kit's own events and outside calendars that could be today or tomorrow somewhere,
+    soonest first. [] without Trip kit (not set, down, or an answer we don't understand)."""
+    if not TRIP_URL:
+        return []
+    data = await cached(("trip",), _trip_or_none, ttl=TRIP_CACHE_S)
+    if not isinstance(data, dict):
+        return []
+    now = time.time() if now is None else now
+    events = [e for key in ("events", "outside") if isinstance(data.get(key), list) for e in data[key]]
+    out = [p for p in (plan_of(e, now) for e in events[:2000]) if p]
+    return sorted(out, key=_plan_key)[:MAX_PLANS]
+
+
 # ---------------- API ----------------
 def need_header(request: Request):
     if request.headers.get("x-tv") != "1":
@@ -261,6 +363,7 @@ async def get_board(request: Request):
             "notes": [public(n, who, tok) for n in sorted(board.notes, key=lambda n: -n["created"])],
             "reservations": [public(r, who, tok) for r in sorted(board.reservations, key=lambda r: r["at"])],
             "home": await home(), "photos": await photos(), "drop_path": DROP_PATH, "folder_name": FOLDER,
+            "plans": await plans(),
             "me": who, "admin": await is_admin(request), "note_hours": list(NOTE_HOURS)}
 
 

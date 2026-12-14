@@ -36,6 +36,20 @@
   .clock b { font-size: calc(var(--u) * 9); font-weight: 650; letter-spacing: -.02em; font-variant-numeric: tabular-nums; line-height: 1; }
   .clock span { font-size: calc(var(--u) * 2.6); color: var(--dim); }
   h2 { margin: 0 0 calc(var(--u) * 1.4); font-size: calc(var(--u) * 1.6); text-transform: uppercase; letter-spacing: .14em; color: var(--accent); font-weight: 600; }
+  /* with Trip kit's plans for today/tomorrow: three columns, plans beside the reservations */
+  #board.plans { grid-template: "clock clock clock" auto "plans res notes" 1fr "home home home" auto / 1.3fr 1fr .9fr; }
+  /* narrower columns: the time sits before the title (it may wrap once), the details below */
+  #board.plans .r { align-items: baseline; padding: calc(var(--u) * .9) 0; gap: 0 calc(var(--u) * 1.4); }
+  #board.plans .r .t { grid-row: auto; min-width: 0; font-size: calc(var(--u) * 2.1); }
+  #board.plans .r .what { font-size: calc(var(--u) * 2.1); white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  #board.plans .r .sub { grid-column: 1 / -1; font-size: calc(var(--u) * 1.6); }
+  .plans-col { grid-area: plans; min-height: 0; overflow: hidden; }
+  #tomorrowBox { margin-top: calc(var(--u) * 1.6); }
+  .r .t.ad { color: var(--dim); font-weight: 600; }
+  .more { color: var(--dim); font-size: calc(var(--u) * 1.6); padding-top: calc(var(--u) * .6); }
+  .r .sub .src::before { content: ""; display: inline-block; width: .7em; height: .7em; border-radius: 50%; margin-right: .35em;
+                         background: var(--c, var(--dim)); vertical-align: -.02em; }
+  .r.now .t { color: var(--amber); }
   .res { grid-area: res; min-height: 0; overflow: hidden; }
   .notes { grid-area: notes; min-height: 0; overflow: hidden; }
   .r { display: grid; grid-template-columns: auto 1fr; gap: 0 calc(var(--u) * 2); padding: calc(var(--u) * 1.3) 0; border-top: 1px solid var(--line); }
@@ -90,6 +104,11 @@
 
 <section id="board">
   <div class="clock"><b id="time">--:--</b><span id="date"></span></div>
+  <div class="plans-col" id="plansCol" hidden>
+    <div id="todayBox"><h2>Today</h2><div id="today"></div></div>
+    <div id="tomorrowBox"><h2>Tomorrow</h2><div id="tomorrow"></div></div>
+    <div class="more" id="planMore"></div>
+  </div>
   <div class="res"><h2>Coming up</h2><div id="res"></div></div>
   <div class="notes"><h2>Notes</h2><div id="notes"></div></div>
   <div class="home" id="homeRow"><h2>Home</h2><span id="home"></span></div>
@@ -127,6 +146,71 @@ function countdown(ts) {
 }
 const by = it => it.by ? `${esc(it.by.avatar)} ${esc(it.by.name)}` : "";
 
+// ---- Trip kit's plans (platform decision 0036). The server sends what could be today or
+// tomorrow anywhere; this page runs in the box's time zone and keeps local today and tomorrow.
+const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+function floatingStart(p) {             // floating: that clock time wherever the box is
+  const [y, m, d] = p.date.split("-").map(Number), [h, mi] = p.floating_time.split(":").map(Number);
+  return new Date(y, m - 1, d, h, mi).getTime() / 1000;
+}
+function planDays() {
+  const now = new Date(), t = now.getTime() / 1000;
+  const d0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()), d1 = new Date(d0.getFullYear(), d0.getMonth(), d0.getDate() + 1);
+  const d2 = new Date(d0.getFullYear(), d0.getMonth(), d0.getDate() + 2);
+  const s1 = d1.getTime() / 1000, s2 = d2.getTime() / 1000, today = [], tomorrow = [];
+  for (const p of board?.plans || []) {
+    if (p.all_day) {
+      if (p.date <= ymd(d0) && ymd(d0) <= p.end_date) today.push(p);
+      else if (p.date <= ymd(d1) && ymd(d1) <= p.end_date) tomorrow.push(p);   // already under today: "until ..." says it goes on
+      continue;
+    }
+    const start = p.floating_time ? floatingStart(p) : p.start, end = p.end || start + 3600;   // no end: gone after an hour
+    if (start < s1 && end > t) today.push({ ...p, _s: start });          // not over yet (started earlier too)
+    else if (start >= s1 && start < s2) tomorrow.push({ ...p, _s: start });
+  }
+  const order = (a, b) => (a.all_day ? -Infinity : a._s) - (b.all_day ? -Infinity : b._s) || 0;   // all day first, then by time
+  return { today: today.sort(order), tomorrow: tomorrow.sort(order), t };
+}
+function planRow(p, t, isToday) {
+  let when, cls = "";
+  if (p.all_day) when = `<span class="t ad">All day</span>`;
+  else {
+    const started = p._s <= t;
+    when = `<span class="t">${esc(started && isToday && p._s < t - 3600 ? "Now" : hhmm(new Date(p._s * 1000)))}</span>`;
+    if (isToday && p._s - t < 3600) cls = started ? " now" : " soon";
+  }
+  const bits = [];
+  if (!p.all_day && p.end && !p.floating_time) bits.push(`until ${esc(hhmm(new Date(p.end * 1000)))}`);
+  if (!p.all_day && isToday && p._s > t) bits.push(`<span class="cd">${esc(countdown(p._s))}</span>`);
+  if (p.all_day && p.end_date > p.date) bits.push(`until ${esc(new Date(p.end_date + "T12:00").toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" }))}`);
+  if (p.place) bits.push(esc(p.place));
+  if (p.source?.name) bits.push(`<span class="src"${p.source.color ? ` style="--c:${p.source.color}"` : ""}>${esc(p.source.name)}</span>`);
+  return `<div class="r${cls}">${when}<span class="what">${esc(p.title)}</span><span class="sub">${bits.join(" · ") || "&nbsp;"}</span></div>`;
+}
+function renderPlans() {
+  const { today, tomorrow, t } = planDays(), any = today.length + tomorrow.length > 0;
+  $("#plansCol").hidden = !any;
+  $("#board").classList.toggle("plans", any);
+  if (!any) return;
+  // as many as fit the column: take rows off tomorrow first, then today ("+ 2 more")
+  let nToday = today.length, nTom = tomorrow.length;
+  const col = $("#plansCol");
+  const draw = () => {
+    $("#todayBox").hidden = !nToday;
+    $("#today").innerHTML = today.slice(0, nToday).map(p => planRow(p, t, true)).join("");
+    $("#tomorrowBox").hidden = !nTom;
+    $("#tomorrow").innerHTML = tomorrow.slice(0, nTom).map(p => planRow(p, t, false)).join("");
+    const left = today.length - nToday + tomorrow.length - nTom;
+    $("#planMore").textContent = left ? `+ ${left} more in Trip kit: ${ADDR}/trip/` : "";
+  };
+  draw();
+  // take rows off: tomorrow down to one, today down to two, then tomorrow, then today down to one
+  while (col.scrollHeight > col.clientHeight + 1 && nToday + nTom > 1) {
+    if (nTom > 1 || (nTom && nToday <= 2)) nTom--; else nToday--;
+    draw();
+  }
+}
+
 function renderBoard() {
   if (!board) return;
   $("#res").innerHTML = board.reservations.slice(0, 5).map(r => {
@@ -142,6 +226,7 @@ function renderBoard() {
   $("#homeRow").hidden = !h.tracking;
   $("#home").innerHTML = h.people.map(p => `<span class="p"><i>${esc(p.avatar)}</i>${esc(p.name)}</span>`).join(" ")
     || `<span class="empty">Nobody with a name right now</span>`;
+  renderPlans();   // last: it measures what fits
 }
 function tick() {
   const now = new Date();

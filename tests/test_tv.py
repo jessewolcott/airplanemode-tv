@@ -2,6 +2,7 @@
 import os
 import re
 import sys
+import datetime as dt
 import tempfile
 import time
 from pathlib import Path
@@ -181,6 +182,97 @@ def test_setup_needs_the_admin():
     ok(c.post("/api/setup", headers=H))                                               # there already
     assert len(drop_state["created"]) == 1
     assert ok(c.get("/api/board"))["photos"]["folder"]["name"] == "TV"
+
+
+def test_plans_from_trip_kit():
+    reset()
+    now = time.time()
+    today = dt.datetime.fromtimestamp(now, dt.timezone.utc).date()
+    day = lambda n: (today + dt.timedelta(days=n)).isoformat()   # noqa: E731
+    src = {"id": "a" * 12, "name": "Family", "color": "#7bc47f", "saved": now - 300}
+    trip = {"events": [
+        # own: a timed one in two hours, an all-day one today, one in a fortnight (dropped)
+        {"id": "1" * 12, "title": "Boat tour", "date": day(0), "time": "10:00", "end_time": "12:00", "tz": "Europe/Lisbon",
+         "place": "Pier 3", "notes": "bring hats", "going": ["Sam"], "all_day": False, "start": int(now + 7200),
+         "end": int(now + 14400), "source": None, "mine": False},
+        {"id": "2" * 12, "title": "  Market   day ", "date": day(0), "time": "", "end_time": "", "tz": "Europe/Lisbon",
+         "place": "", "all_day": True, "start": None, "end": None, "source": None},
+        {"id": "3" * 12, "title": "Flight home", "date": day(14), "time": "09:00", "tz": "Europe/Lisbon",
+         "all_day": False, "start": int(now + 14 * 86400), "end": None, "source": None},
+        {"id": "4" * 12, "title": "Last week's dinner", "all_day": False, "start": int(now - 7 * 86400), "end": int(now - 7 * 86400 + 3600)},
+    ], "outside": [
+        # an outside all-day event over three days (end_date = the last day), a floating one, one far away
+        {"title": "Festival", "place": "Old town", "all_day": True, "floating": False, "date": day(-1), "end_date": day(1),
+         "time": "", "start": None, "tz": None, "id": "5" * 12, "source": src},
+        {"title": "Yoga", "place": "", "all_day": False, "floating": True, "date": day(1), "time": "07:30", "end_time": "08:30",
+         "start": None, "tz": None, "id": "6" * 12, "source": src},
+        {"title": "Dentist", "all_day": False, "floating": False, "date": day(40), "time": "09:00",
+         "start": int(now + 40 * 86400), "end": int(now + 40 * 86400 + 1800), "tz": "Europe/London", "source": src},
+        {"title": "Old conference", "all_day": True, "date": day(-10), "end_date": day(-5), "source": src},
+        {"title": "Odd one", "all_day": False, "date": "soon", "time": "25:00", "source": {"name": "x", "color": "red"}},
+        "not an event",
+    ]}
+    calls = []
+    tv.ask_trip = lambda: calls.append(1) or trip
+    tv.TRIP_URL = "http://trip.test"
+    try:
+        plans = ok(c.get("/api/board"))["plans"]
+        titles = [p["title"] for p in plans]
+        assert titles == ["Festival", "Market day", "Boat tour", "Yoga"], titles   # soonest first
+        fest, market, boat, yoga = plans
+        assert fest == {"title": "Festival", "place": "Old town", "all_day": True, "date": day(-1), "end_date": day(1),
+                        "start": None, "end": None, "floating_time": None,
+                        "source": {"name": "Family", "color": "#7bc47f"}}, fest
+        assert market["all_day"] and market["date"] == market["end_date"] == day(0) and market["source"] is None
+        assert boat["start"] == int(now + 7200) and boat["end"] == int(now + 14400) and boat["place"] == "Pier 3"
+        assert "notes" not in boat and "going" not in boat and "id" not in boat
+        assert yoga["floating_time"] == "07:30" and yoga["date"] == day(1) and yoga["start"] is None
+        # cached for a minute: a second look doesn't ask Trip kit again
+        ok(c.get("/api/board"))
+        assert len(calls) == 1
+        # at most MAX_PLANS
+        tv._cache.clear()
+        trip["events"] = [{"title": f"Thing {i}", "all_day": False, "start": int(now + i * 60)} for i in range(100)]
+        assert len(ok(c.get("/api/board"))["plans"]) == tv.MAX_PLANS
+        # Trip kit down: no plans, the board still answers, and it isn't asked again for a minute
+        tv._cache.clear()
+        calls.clear()
+
+        def down():
+            calls.append(1)
+            raise OSError("connection refused")
+        tv.ask_trip = down
+        assert ok(c.get("/api/board"))["plans"] == []
+        assert ok(c.get("/api/board"))["plans"] == [] and len(calls) == 1
+        # a strange answer: no plans either
+        tv._cache.clear()
+        tv.ask_trip = lambda: ["nope"]
+        assert ok(c.get("/api/board"))["plans"] == []
+        # no TRIP_URL: Trip kit isn't asked at all
+        tv._cache.clear()
+        tv.TRIP_URL = ""
+        tv.ask_trip = lambda: (_ for _ in ()).throw(AssertionError("asked"))
+        assert ok(c.get("/api/board"))["plans"] == []
+    finally:
+        tv.TRIP_URL = ""
+
+
+def test_plans_window_edges():
+    now = 1_800_000_000
+    assert tv.plan_of({"title": "x", "start": now - 13 * 3600}, now)                        # earlier today somewhere
+    assert tv.plan_of({"title": "x", "start": now - 20 * 3600, "end": now - 13 * 3600}, now)   # ended, but recently
+    assert not tv.plan_of({"title": "x", "start": now - 15 * 3600}, now)
+    assert tv.plan_of({"title": "x", "start": now + 61 * 3600}, now)
+    assert not tv.plan_of({"title": "x", "start": now + 63 * 3600}, now)
+    today = dt.datetime.fromtimestamp(now, dt.timezone.utc).date()
+    d = lambda n: (today + dt.timedelta(days=n)).isoformat()   # noqa: E731
+    assert tv.plan_of({"title": "x", "all_day": True, "date": d(2)}, now)
+    assert not tv.plan_of({"title": "x", "all_day": True, "date": d(3)}, now)
+    assert tv.plan_of({"title": "x", "all_day": True, "date": d(-30), "end_date": d(-2)}, now)   # a long one ending
+    assert not tv.plan_of({"title": "x", "all_day": True, "date": d(-30), "end_date": d(-3)}, now)
+    assert tv.plan_of({"title": "x", "date": d(-2), "time": "23:59"}, now)
+    assert not tv.plan_of({"title": "x", "date": d(-3), "time": "23:59"}, now)
+    assert not tv.plan_of({"title": "   ", "start": now}, now)                                # no title
 
 
 def fake_me(fwd, who):

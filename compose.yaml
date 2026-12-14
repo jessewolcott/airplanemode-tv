@@ -1,7 +1,8 @@
 # Standalone development: TV Board plus Drop (built from ../airplanemode-drop).
 #   docker compose up -d --build      ->  TV Board http://localhost:8775 (screen: /screen), Drop http://localhost:8766
 # Standalone there's no admin service: nobody is "home", posts have no names, and Drop is open to
-# everyone (no admin). On the box, TV Board runs from the airplanemode platform repo at /tv/.
+# everyone (no admin). No Trip kit either (TRIP_URL unset): no plans section on the screen.
+# On the box, TV Board runs from the airplanemode platform repo at /tv/.
 
 name: tv-dev
 

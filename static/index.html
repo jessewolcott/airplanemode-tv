@@ -58,6 +58,16 @@
   .person { background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px 4px 8px; font-size: .9rem; }
   .screen { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-top: 8px; }
   .note { font-size: .82rem; color: var(--dim); }
+  /* On the TV (the box's HDMI port) */
+  #tvBox { margin-top: 14px; }
+  #tvBox h3 { display: flex; align-items: center; gap: 8px; }
+  #tvBox h3 .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--good); }
+  #tvBox h3 .dot.off { background: var(--dim); }
+  .tvnow { font-size: .95rem; }
+  .tvnow b { color: var(--accent); }
+  .tvnow .meta + div { margin-top: 8px; }
+  .tvnow .meta { font: .74rem var(--mono); color: var(--dim); margin-top: 3px; }
+  .tvbtns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
 </style>
 </head>
 <body>
@@ -77,6 +87,13 @@
     <span class="note">Put the board on a TV, a laptop or a tablet: open <b id="screenUrl">this page's /screen</b> in its browser.</span>
     <a class="btn primary" href="screen">Open the TV screen</a>
   </div>
+
+  <section class="box" id="tvBox" hidden aria-live="polite">
+    <h3><span class="dot" id="tvDot"></span>On the TV</h3>
+    <div class="tvnow" id="tvNow"></div>
+    <div class="tvbtns" id="tvBtns"></div>
+    <div class="msg" id="tvMsg" role="alert"></div>
+  </section>
 
   <div class="forms" style="margin-top:14px">
     <form class="box" id="noteForm">
@@ -228,6 +245,76 @@ document.addEventListener("click", async e => {
   if (!r.ok) alert((await r.json().catch(() => ({}))).detail || "Couldn't remove it.");
   refresh(true);
 });
+// ---- On the TV (platform decision 0036): the TV on the box's HDMI port. The platform's admin
+// service says what's on it (../api/tv-out) and anyone on the hotspot may put an app's TV page
+// on it or go back to TV Board; the kiosk's TV player says what's playing (../api/tv/state).
+let tvOut = null, tvState = null, tvPolling = false, tvBusy = false;
+const tvHere = () => !!(tvOut && tvOut.kiosk && tvOut.connected);
+const whoBy = b => b && b.name ? ` · by ${esc(b.avatar || "")} ${esc(b.name)}`.replace("by  ", "by ") : "";
+async function loadTvOut() {
+  try {
+    const r = await fetch("../api/tv-out", { cache: "no-store" });
+    tvOut = r.ok ? await r.json() : null;
+  } catch { tvOut = null; }
+  renderTv();
+  if (tvHere() && !tvPolling) pollTvState();
+}
+async function pollTvState() {        // long-poll: answers at once when v changed, else within ~25 s
+  tvPolling = true;
+  let v = 0;
+  while (tvHere()) {
+    try {
+      const r = await fetch(`../api/tv/state?since=${v}`, { cache: "no-store" });
+      if (!r.ok) throw new Error(r.statusText);
+      const d = await r.json();
+      const changed = d.v !== v;
+      v = d.v; tvState = d;
+      if (changed) { renderTv(); loadTvOut(); }   // an app put on (or taken off) shows up here too
+    } catch {
+      if (tvState) { tvState = null; renderTv(); }
+      await new Promise(res => setTimeout(res, 5000));
+    }
+  }
+  tvPolling = false;
+}
+function renderTv() {
+  const box = $("#tvBox");
+  box.hidden = !tvHere();
+  if (box.hidden) return;
+  const o = tvOut, app = o.app, playing = tvState?.playing, photos = tvState?.photos;
+  const lines = [];
+  if (!o.show) lines.push(`<div>The TV is plugged in, but TV Board is switched off for it.</div>
+      <div class="meta">The admin switches it on in the admin panel's TV card.</div>`);
+  else {
+    if (playing) lines.push(`<div>Playing <b>${esc(playing.title)}</b></div><div class="meta">${playing.paused ? "paused" : "on now"}${whoBy(playing.by)}</div>`);
+    else if (photos) lines.push(`<div>Photos: <b>${esc(photos.title || "a slideshow")}</b></div><div class="meta">${Array.isArray(photos.items) ? `${photos.items.length} photo${photos.items.length === 1 ? "" : "s"}` : "slideshow"}${photos.paused ? " · paused" : ""}${whoBy(photos.by)}</div>`);
+    if (app) lines.push(`<div>${playing || photos ? "Underneath: " : ""}<b>${esc(app.name)}</b></div><div class="meta">put on the TV${whoBy(app.by)}${app.since ? ` · ${esc(ago(app.since))}` : ""}</div>`);
+    else if (!playing && !photos) lines.push(`<div><b>TV Board</b></div><div class="meta">this board, the clock and who's home</div>`);
+    if (o.quiet?.now) lines.push(`<div class="meta">Quiet hours until ${esc(o.quiet.to)}: the screen sleeps when nothing's on. Putting something on wakes it.</div>`);
+  }
+  $("#tvNow").innerHTML = lines.join("");
+  $("#tvDot").classList.toggle("off", !o.show);
+  const btns = o.show ? (o.apps || []).filter(a => !app || a.id !== app.id)
+      .map(a => `<button class="btn" type="button" data-tvapp="${esc(a.id)}">Show ${esc(a.name)}</button>`) : [];
+  if (o.show && app) btns.unshift(`<button class="btn primary" type="button" data-tvapp="">Back to TV Board</button>`);
+  $("#tvBtns").innerHTML = btns.join("");
+  $("#tvBtns").querySelectorAll("button").forEach(b => b.disabled = tvBusy);
+}
+$("#tvBtns").addEventListener("click", async e => {
+  const b = e.target.closest("[data-tvapp]"); if (!b || tvBusy) return;
+  tvBusy = true; renderTv(); $("#tvMsg").textContent = "";
+  try {
+    const r = await fetch("../api/tv-out/app", { method: "PUT", headers: { "X-AirplaneMode": "1", "Content-Type": "application/json" },
+                                                 body: JSON.stringify({ app: b.dataset.tvapp || null }) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(typeof d.detail === "string" ? d.detail : "Couldn't change the TV. Try again.");
+    tvOut = d;
+  } catch (err) { $("#tvMsg").textContent = err.message === "Failed to fetch" ? "Can't reach the box. Try again." : err.message; }
+  finally { tvBusy = false; renderTv(); }
+});
+loadTvOut();
+setInterval(loadTvOut, 10000);
+
 $("#screenUrl").textContent = new URL("screen", location.href).href.replace(/^https?:\/\//, "");
 refresh(true);
 setInterval(refresh, 10000);

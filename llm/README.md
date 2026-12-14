@@ -68,8 +68,10 @@ Plans: the page runs in the box's time zone (the kiosk's Chromium) and splits `p
 *Today* (all-day events covering today; timed/floating ones starting before tomorrow that
 aren't over: `end`, else start + 1 h) and *Tomorrow* (starting tomorrow; an all-day event
 already under *Today* isn't repeated). All day first, then by time. With plans the board has
-three columns (plans 1.3fr, coming up 1fr, notes .9fr) and the rows are compact (time before
-the title, details below); without, the old two columns. `renderPlans()` runs last in
+three columns (plans 1.3fr, coming up 1fr, notes .9fr); the plans column runs down to the
+bottom of the board (who's home sits under the other two columns: grid areas "plans res notes"
+/ "plans home home"), and the rows are compact (time before the title, details below; about
+four rows plus both headings at 1080p and 720p). Without plans, the old two columns. `renderPlans()` runs last in
 `renderBoard()` and removes rows until the column fits (tomorrow down to one, today down to
 two, then tomorrow, then today), with one "+ N more in Trip kit: <addr>/trip/" line. Burn-in:
 the board moves a few pixels every minute. The pointer and corner buttons hide after 3 s; a click

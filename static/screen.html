@@ -37,14 +37,17 @@
   .clock span { font-size: calc(var(--u) * 2.6); color: var(--dim); }
   h2 { margin: 0 0 calc(var(--u) * 1.4); font-size: calc(var(--u) * 1.6); text-transform: uppercase; letter-spacing: .14em; color: var(--accent); font-weight: 600; }
   /* with Trip kit's plans for today/tomorrow: three columns, plans beside the reservations */
-  #board.plans { grid-template: "clock clock clock" auto "plans res notes" 1fr "home home home" auto / 1.3fr 1fr .9fr; }
+  /* the plans column runs down past the reservations to the bottom of the board: who's home
+     sits under the other two columns, so the plans get the full height */
+  #board.plans { grid-template: "clock clock clock" auto "plans res notes" 1fr "plans home home" auto / 1.3fr 1fr .9fr; }
   /* narrower columns: the time sits before the title (it may wrap once), the details below */
-  #board.plans .r { align-items: baseline; padding: calc(var(--u) * .9) 0; gap: 0 calc(var(--u) * 1.4); }
+  #board.plans .r { align-items: baseline; padding: calc(var(--u) * .7) 0; gap: 0 calc(var(--u) * 1.4); line-height: 1.25; }
   #board.plans .r .t { grid-row: auto; min-width: 0; font-size: calc(var(--u) * 2.1); }
   #board.plans .r .what { font-size: calc(var(--u) * 2.1); white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
   #board.plans .r .sub { grid-column: 1 / -1; font-size: calc(var(--u) * 1.6); }
   .plans-col { grid-area: plans; min-height: 0; overflow: hidden; }
-  #tomorrowBox { margin-top: calc(var(--u) * 1.6); }
+  .plans-col h2 { margin-bottom: calc(var(--u) * .6); }
+  #tomorrowBox { margin-top: calc(var(--u) * 1.4); }
   .r .t.ad { color: var(--dim); font-weight: 600; }
   .more { color: var(--dim); font-size: calc(var(--u) * 1.6); padding-top: calc(var(--u) * .6); }
   .r .sub .src::before { content: ""; display: inline-block; width: .7em; height: .7em; border-radius: 50%; margin-right: .35em;
